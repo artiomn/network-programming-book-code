@@ -5,6 +5,7 @@
 
 struct UserData
 {
+    std::string user_name;
 };
 
 
@@ -13,7 +14,7 @@ int main()
     uWS::SSLApp({.key_file_name = "key.pem", .cert_file_name = "cert.pem", .passphrase = "1234"})
         .get("/", [](auto* res, auto* req) { res->end("Hello world!"); })
         .ws<UserData>(
-            "/ws/",
+            "/ws/*",
             {
                 .compression = uWS::CompressOptions(uWS::DEDICATED_COMPRESSOR_4KB | uWS::DEDICATED_DECOMPRESSOR),
                 .maxPayloadLength = 16 * 1024 * 1024,
@@ -22,14 +23,32 @@ int main()
                 .closeOnBackpressureLimit = false,
                 .resetIdleTimeoutOnSend = true,
                 .sendPingsAutomatically = true,
-                .upgrade = nullptr,
+                .upgrade =
+                    [](auto* res, auto* req, auto* context)
+                {
+                    std::string user_name(req->getQuery("user_name"));
+                    std::cout << "Upgrade with user \"" << user_name << "\"" << std::endl;
+                    // if (user_name.empty())
+                    // {
+                    //    res->writeStatus("401 Unauthorized")->end("Missing userId");
+                    //    return;
+                    // }
+                    res->template upgrade<UserData>(
+                        {.user_name = std::move(user_name)}, req->getHeader("sec-websocket-key"),
+                        req->getHeader("sec-websocket-protocol"), req->getHeader("sec-websocket-extensions"), context);
+                },
                 .open =
                     [](auto* ws)
                 {
-                    // UserData* data = static_cast<UserData*>(ws->getUserData());
-                    std::cout << "Connection" << std::endl;
+                    const UserData* data = ws->getUserData();
+                    std::cout << "Connection user \"" << data->user_name << "\"" << std::endl;
                 },
-                .message = [](auto* ws, std::string_view message, uWS::OpCode opCode) {},
+                .message =
+                    [](auto* ws, std::string_view message, uWS::OpCode opCode)
+                {
+                    std::cout << message << std::endl;
+                    ws->send("FUCK", uWS::OpCode::TEXT);
+                },
                 .dropped =
                     [](auto* /*ws*/, std::string_view /*message*/, uWS::OpCode /*opCode*/)
                 {
@@ -41,8 +60,8 @@ int main()
                 .close =
                     [](auto* ws, int code, std::string_view message)
                 {
-                    // auto* data = static_cast<UserData*>(ws->getUserData());
-                    // std::cout << "User \"" << data->user_name << "\" has disconnected!" << std::endl;
+                    auto* data = ws->getUserData();
+                    std::cout << "User \"" << data->user_name << "\" has disconnected!" << std::endl;
                 },
             })
         .listen(
@@ -53,8 +72,10 @@ int main()
                 {
                     std::cout << "Listening on port " << 3000 << std::endl;
                 }
+                else
+                {
+                    std::cout << "Failed to listen on port 3000" << std::endl;
+                }
             })
         .run();
-
-    std::cout << "Failed to listen on port 3000" << std::endl;
 }
