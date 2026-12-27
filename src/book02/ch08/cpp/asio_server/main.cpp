@@ -24,7 +24,7 @@ class TcpConnection : public std::enable_shared_from_this<TcpConnection>
 public:
     typedef std::shared_ptr<TcpConnection> pointer;
 
-    static pointer create(boost::asio::io_context& io_context) { return pointer(new TcpConnection(io_context)); }
+    static pointer create(boost::asio::io_context& context) { return pointer(new TcpConnection(context)); }
 
     tcp::socket& socket() { return socket_; }
 
@@ -42,7 +42,7 @@ public:
     }
 
 private:
-    explicit TcpConnection(boost::asio::io_context& io_context) : socket_(io_context) {}
+    explicit TcpConnection(boost::asio::io_context& context) : socket_(context) {}
 
     void handle_write(const boost::system::error_code& /*error*/, size_t bytes_transferred)
     {
@@ -58,8 +58,8 @@ private:
 class TcpServer
 {
 public:
-    explicit TcpServer(boost::asio::io_context& io_context)
-        : io_context_(io_context), acceptor_(io_context, tcp::endpoint(tcp::v4(), echo_port))
+    explicit TcpServer(boost::asio::io_context& context)
+        : context_(context), acceptor_(context, tcp::endpoint(tcp::v4(), echo_port))
     {
         acceptor_.set_option(boost::asio::ip::tcp::acceptor::reuse_address(true));
         start_accept();
@@ -68,7 +68,7 @@ public:
 private:
     void start_accept()
     {
-        TcpConnection::pointer new_connection = TcpConnection::create(io_context_);
+        TcpConnection::pointer new_connection = TcpConnection::create(context_);
 
         acceptor_.async_accept(
             new_connection->socket(), [this, new_connection](const boost::system::error_code& error)
@@ -86,7 +86,7 @@ private:
     }
 
 private:
-    boost::asio::io_context& io_context_;
+    boost::asio::io_context& context_;
     tcp::acceptor acceptor_;
 };
 
@@ -95,10 +95,10 @@ int main()
 {
     try
     {
-        boost::asio::io_context io_context;
-        TcpServer server(io_context);
+        boost::asio::io_context context;
+        TcpServer server(context);
 
-        io_context.run();
+        context.run();
     }
     catch (const std::exception& e)
     {
